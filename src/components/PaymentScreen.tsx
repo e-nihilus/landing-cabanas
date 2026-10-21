@@ -12,6 +12,8 @@ interface PaymentScreenProps {
   guests: number;
   pets: number;
   totalPrice: number;
+  subtotal: number;
+  vat: number;
   name: string;
   phone: string;
   onBack: () => void;
@@ -27,6 +29,8 @@ export default function PaymentScreen({
   guests,
   pets,
   totalPrice,
+  subtotal,
+  vat,
   name,
   phone,
   onBack,
@@ -36,6 +40,7 @@ export default function PaymentScreen({
   const [error, setError] = useState("");
   const t = useTranslations("Payment");
   const locale = useLocale();
+  const formatPrice = (amount: number) => amount.toLocaleString(locale === "es" ? "es-ES" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const bookingData = {
     cabinId,
@@ -147,7 +152,13 @@ export default function PaymentScreen({
           · {nights} {t("nightsLabel")} · {guests} {t("guestsLabel")}
           {pets > 0 && <> · 🐾 {pets}</>}
         </p>
-        <p className="text-primary font-bold text-xl mt-2">{totalPrice}€</p>
+        {vat > 0 && (
+          <div className="mt-3 space-y-1 text-sm text-text-muted">
+            <p className="flex justify-between"><span>{t("subtotal")}</span><span>{formatPrice(subtotal)}€</span></p>
+            <p className="flex justify-between"><span>{t("vat")}</span><span>{formatPrice(vat)}€</span></p>
+          </div>
+        )}
+        <p className="text-primary font-bold text-xl mt-2">{t("total")}: {formatPrice(totalPrice)}€</p>
       </div>
 
       {error && (

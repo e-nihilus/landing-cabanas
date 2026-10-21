@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { cabins, pool, type Cabin, getSeasonalPrice } from "@/lib/data";
+import { cabins, pool, type Cabin } from "@/lib/data";
+import { calculateBookingPrice, getNightPrice, VAT_RATE, VAT_START_DATE, type CustomNightPrice } from "@/lib/pricing-core";
 import SectionHeader from "./SectionHeader";
 import PaymentScreen from "./PaymentScreen";
 import { useTranslations, useLocale } from "next-intl";
@@ -62,6 +63,8 @@ function MiniCalendar({
   endDate,
   onDateClick,
   bookedDates,
+  cabin,
+  customPrices,
   weekdays,
   months,
 }: {
@@ -72,6 +75,8 @@ function MiniCalendar({
   endDate: Date | null;
   onDateClick: (date: Date) => void;
   bookedDates: Date[];
+  cabin: Cabin;
+  customPrices: CustomNightPrice[];
   weekdays: string[];
   months: string[];
 }) {
@@ -133,13 +138,18 @@ function MiniCalendar({
           const isInRange =
             startDate && endDate && isDateInRange(date, startDate, endDate);
           const isToday = isSameDay(date, today);
+          const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+          const nightPrice = getNightPrice(cabin, date, customPrices);
+          const displayedNightPrice = dateStr >= VAT_START_DATE
+            ? Math.round(nightPrice * (1 + VAT_RATE) * 100) / 100
+            : nightPrice;
 
           return (
             <button
               key={date.toISOString()}
               disabled={isDisabled}
               onClick={() => onDateClick(date)}
-              className={`relative aspect-square flex items-center justify-center text-sm rounded-lg transition-all duration-200 ${
+              className={`relative min-h-12 flex flex-col items-center justify-center text-sm rounded-lg transition-all duration-200 ${
                 isDisabled
                   ? "text-text-muted/40 cursor-not-allowed"
                   : isStart || isEnd
@@ -152,6 +162,7 @@ function MiniCalendar({
               }`}
             >
               {date.getDate()}
+              {!isDisabled && <span className="text-[10px] leading-tight">{displayedNightPrice}€</span>}
               {isBooked && !isPast && (
                 <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 bg-red-400 rounded-full" />
               )}
@@ -186,7 +197,7 @@ export default function BookingCalendar({
   const [submitted, setSubmitted] = useState(false);
   const [step, setStep] = useState<"dates" | "details" | "payment">("dates");
   const [bookedDates, setBookedDates] = useState<Date[]>([]);
-  const [customPrices, setCustomPrices] = useState<{ date: string; price: number }[]>([]);
+  const [customPrices, setCustomPrices] = useState<CustomNightPrice[]>([]);
   const [formErrors, setFormErrors] = useState<{ phone?: string }>({});
 
   // Fetch booked dates from backend
@@ -269,50 +280,20 @@ export default function BookingCalendar({
       : 0;
 
   const calculatePrice = () => {
-    if (nights === 0) return { base: 0, extraGuests: 0, cleaning: 0, discount: 0, petsFee: 0, total: 0 };
-
-    let base = 0;
-    const currentDate = new Date(booking.startDate!);
-    const endDate = new Date(booking.endDate!);
-
-    while (currentDate < endDate) {
-      const dayOfWeek = currentDate.getDay();
-      const isWeekend = dayOfWeek === 5 || dayOfWeek === 6;
-
-      const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, "0")}-${String(currentDate.getDate()).padStart(2, "0")}`;
-      const custom = customPrices.find((cp) => cp.date === dateStr);
-      let nightPrice: number;
-      if (custom) {
-        nightPrice = custom.price;
-      } else {
-        const seasonal = getSeasonalPrice(selectedCabin, currentDate);
-        nightPrice = isWeekend ? seasonal.priceWeekend : seasonal.pricePerNight;
-      }
-
-      base += nightPrice;
-      currentDate.setDate(currentDate.getDate() + 1);
-    }
-
-    const extraGuestCount = Math.max(0, booking.guests - 2);
-    const extraGuests = extraGuestCount * selectedCabin.extraGuestPrice * nights;
-
-    let subtotal = base + extraGuests;
-
-    let discount = 0;
-    if (nights >= 7 && selectedCabin.weeklyDiscount) {
-      discount = Math.round((subtotal * selectedCabin.weeklyDiscount) / 100);
-      subtotal -= discount;
-    }
-
-    const cleaning = selectedCabin.cleaningFee;
-    const petsFee = booking.pets * 5;
-    const total = Math.round(subtotal + cleaning + petsFee);
-
-    return { base, extraGuests, cleaning, discount, petsFee, total };
+    if (nights === 0) return { base: 0, extraGuests: 0, cleaning: 0, discount: 0, petsFee: 0, subtotal: 0, vat: 0, total: 0 };
+    return calculateBookingPrice(
+      selectedCabin,
+      formatDateISO(booking.startDate!),
+      formatDateISO(booking.endDate!),
+      booking.guests,
+      booking.pets,
+      customPrices
+    );
   };
 
   const priceBreakdown = calculatePrice();
   const totalPrice = priceBreakdown.total;
+  const formatPrice = (amount: number) => amount.toLocaleString(locale === "es" ? "es-ES" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const formatDateISO = (date: Date) => {
     const y = date.getFullYear();
@@ -432,6 +413,8 @@ export default function BookingCalendar({
               guests={booking.guests}
               pets={booking.pets}
               totalPrice={totalPrice}
+              subtotal={priceBreakdown.subtotal}
+              vat={priceBreakdown.vat}
               name={booking.name}
               phone={booking.phone}
               onBack={() => setStep("details")}
@@ -452,6 +435,8 @@ export default function BookingCalendar({
                   endDate={booking.endDate}
                   onDateClick={handleDateClick}
                   bookedDates={bookedDates}
+                  cabin={selectedCabin}
+                  customPrices={customPrices}
                   weekdays={t.raw("weekdays")}
                   months={t.raw("months")}
                 />
@@ -609,9 +594,15 @@ export default function BookingCalendar({
                           <span className="font-medium">{priceBreakdown.petsFee}€</span>
                         </div>
                       )}
+                      {priceBreakdown.vat > 0 && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-text-muted">{t("vat")}</span>
+                          <span className="font-medium">{formatPrice(priceBreakdown.vat)}€</span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-lg font-bold text-primary border-t border-beige-dark pt-2">
                         <span>{t("total")}</span>
-                        <span>{totalPrice}€</span>
+                        <span>{formatPrice(totalPrice)}€</span>
                       </div>
                     </div>
                   )}

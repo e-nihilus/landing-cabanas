@@ -59,6 +59,7 @@
     "perDay": "€/día",
     "weeklyDiscount": "Dto. semanal",
     "cleaning": "Limpieza",
+    "vat": "IVA (10 % desde el 1 de diciembre)",
     "total": "Total",
     "continueBooking": "Continuar Reserva",
     "changeDates": "← Cambiar fechas",
@@ -78,6 +79,9 @@
   "Payment": {
     "back": "← Volver",
     "selectMethod": "Selecciona método de pago",
+    "subtotal": "Subtotal",
+    "vat": "IVA (10 % desde el 1 de diciembre)",
+    "total": "Total",
     "payWithPaypal": "Pagar con PayPal",
     "payWithBizum": "📱 Pagar con Bizum",
     "payWithTransfer": "🏦 Pagar por Transferencia",
