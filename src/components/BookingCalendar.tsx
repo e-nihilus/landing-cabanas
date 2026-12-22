@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from "react";
+import { differenceInCalendarDays, format } from "date-fns";
 import { cabins, pool, type Cabin } from "@/lib/data";
 import { calculateBookingPrice, getNightPrice, VAT_RATE, VAT_START_DATE, type CustomNightPrice } from "@/lib/pricing-core";
 import SectionHeader from "./SectionHeader";
@@ -19,6 +20,10 @@ interface BookingState {
 
 interface BookingCalendarProps {
   initialProperty?: Cabin | null;
+}
+
+function formatDateISO(date: Date) {
+  return format(date, "yyyy-MM-dd");
 }
 
 function isSameDay(a: Date, b: Date) {
@@ -138,7 +143,7 @@ function MiniCalendar({
           const isInRange =
             startDate && endDate && isDateInRange(date, startDate, endDate);
           const isToday = isSameDay(date, today);
-          const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+          const dateStr = formatDateISO(date);
           const nightPrice = getNightPrice(cabin, date, customPrices);
           const displayedNightPrice = dateStr >= VAT_START_DATE
             ? Math.round(nightPrice * (1 + VAT_RATE) * 100) / 100
@@ -253,10 +258,8 @@ export default function BookingCalendar({
       if (date < booking.startDate) {
         setBooking({ ...booking, startDate: date, endDate: null });
       } else {
-        const diffNights = Math.ceil(
-          (date.getTime() - booking.startDate.getTime()) / (1000 * 60 * 60 * 24)
-        );
-        if (diffNights < 2) {
+        const diffNights = differenceInCalendarDays(date, booking.startDate);
+        if (diffNights < selectedCabin.minStay || diffNights > selectedCabin.maxStay) {
           return;
         }
         const hasBookedInRange = bookedDates.some(
@@ -273,10 +276,7 @@ export default function BookingCalendar({
 
   const nights =
     booking.startDate && booking.endDate
-      ? Math.ceil(
-          (booking.endDate.getTime() - booking.startDate.getTime()) /
-            (1000 * 60 * 60 * 24)
-        )
+      ? differenceInCalendarDays(booking.endDate, booking.startDate)
       : 0;
 
   const calculatePrice = () => {
@@ -294,13 +294,6 @@ export default function BookingCalendar({
   const priceBreakdown = calculatePrice();
   const totalPrice = priceBreakdown.total;
   const formatPrice = (amount: number) => amount.toLocaleString(locale === "es" ? "es-ES" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-  const formatDateISO = (date: Date) => {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const d = String(date.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  };
 
   const validateForm = (): boolean => {
     const errors: { phone?: string } = {};
